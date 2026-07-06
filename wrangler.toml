@@ -1,0 +1,6 @@
+name = "locus-diagrammer"
+compatibility_date = "2026-07-03"
+
+# Tells Wrangler/Pages where the static site lives — no build step needed,
+# it's a single self-contained index.html.
+pages_build_output_dir = "public"

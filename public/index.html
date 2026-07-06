@@ -1,0 +1,1011 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Locus — Nested Rectangle Diagrammer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#EDEEE8;
+    --paper-line:#CBD1C6;
+    --ink:#1B2430;
+    --ink-soft:#5B6472;
+    --teal:#2F7B6E;      /* odd level -> vertical axis / input ports */
+    --amber:#B5651D;     /* even level -> horizontal axis / output ports */
+    --rust:#C6472F;      /* selection / trace / connections */
+    --card:#F7F7F3;
+    --white:#FFFFFF;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    background:
+      linear-gradient(var(--paper-line) 1px, transparent 1px) 0 0/28px 28px,
+      linear-gradient(90deg, var(--paper-line) 1px, transparent 1px) 0 0/28px 28px,
+      var(--paper);
+    font-family:'Inter', sans-serif;
+    color:var(--ink);
+  }
+  .bg-fade{
+    position:fixed; inset:0; pointer-events:none;
+    background:radial-gradient(ellipse at 50% 0%, transparent 40%, var(--paper) 95%);
+  }
+
+  /* ---------- header ---------- */
+  header{
+    position:relative;
+    padding:18px 28px 14px;
+    border-bottom:2px solid var(--ink);
+    display:flex; align-items:flex-end; justify-content:space-between; gap:20px;
+    flex-wrap:wrap;
+    background:var(--paper);
+  }
+  .brand{display:flex; align-items:baseline; gap:12px;}
+  .brand h1{
+    font-family:'Space Grotesk', sans-serif; font-weight:700;
+    font-size:26px; margin:0; letter-spacing:-0.02em;
+  }
+  .brand .locus-tag{
+    font-family:'IBM Plex Mono', monospace; font-size:12px;
+    color:var(--white); background:var(--ink);
+    padding:3px 8px; border-radius:3px; letter-spacing:0.04em;
+  }
+  .brand p{margin:4px 0 0; font-size:12.5px; color:var(--ink-soft); max-width:560px; line-height:1.5;}
+  .legend{
+    display:flex; gap:16px; font-family:'IBM Plex Mono', monospace; font-size:11px; color:var(--ink-soft);
+    flex-wrap:wrap; justify-content:flex-end;
+  }
+  .legend span{display:flex; align-items:center; gap:6px;}
+  .legend i{width:13px; height:13px; display:inline-block; border-radius:2px;}
+  .legend .lv{background:var(--teal);}
+  .legend .lh{background:var(--amber);}
+  .legend .lc{background:var(--rust); border-radius:50%;}
+  .legend .la{background:var(--teal); border-radius:50%; background-image:repeating-linear-gradient(90deg, var(--teal) 0 2px, transparent 2px 4px);}
+
+  /* ---------- layout ---------- */
+  .app{display:flex; height:calc(100% - 128px);}
+  .canvas-wrap{
+    flex:1 1 auto; overflow:auto; padding:36px 40px 60px;
+    position:relative;
+  }
+  .inspector{
+    width:340px; flex:0 0 340px; border-left:2px solid var(--ink);
+    background:var(--card); padding:20px 20px; overflow-y:auto;
+  }
+
+  /* ---------- toolbar mini ---------- */
+  .toolbar{display:flex; gap:8px; margin-bottom:6px; flex-wrap:wrap; align-items:center;}
+  button{
+    font-family:'IBM Plex Mono', monospace; font-size:11.5px;
+    border:1.5px solid var(--ink); background:var(--white); color:var(--ink);
+    padding:6px 10px; border-radius:3px; cursor:pointer;
+    letter-spacing:0.02em; transition:transform .08s ease, background .12s ease;
+  }
+  button:hover{background:var(--ink); color:var(--white);}
+  button:active{transform:scale(0.96);}
+  button.primary{background:var(--ink); color:var(--white);}
+  button.primary:hover{background:var(--rust); border-color:var(--rust);}
+  button.danger{border-color:var(--rust); color:var(--rust);}
+  button.danger:hover{background:var(--rust); color:var(--white);}
+  button.ghost{border-color:var(--paper-line); color:var(--ink-soft);}
+  button.mini{font-size:9px; padding:2px 6px; border-width:1px;}
+  select{
+    font-family:'IBM Plex Mono', monospace; font-size:11px;
+    border:1.5px solid var(--ink); background:var(--white); color:var(--ink);
+    padding:5px 6px; border-radius:3px; max-width:200px;
+  }
+
+  /* ---------- node card ---------- */
+  .node{
+    display:flex; flex-direction:column;
+    background:var(--card);
+    border:2px solid var(--ink);
+    border-radius:4px;
+    padding:12px;
+    min-width:250px;
+    position:relative;
+    box-shadow:3px 3px 0 rgba(27,36,48,0.06);
+  }
+  .node.selected{
+    border-color:var(--rust);
+    box-shadow:3px 3px 0 rgba(198,71,47,0.18);
+  }
+  .node.in-trace:not(.selected){
+    border-color:var(--rust);
+    border-style:dashed;
+  }
+  .node[data-axis="v"]{border-left:6px solid var(--teal);}
+  .node[data-axis="h"]{border-bottom:6px solid var(--amber);}
+
+  .node-head{display:flex; align-items:center; justify-content:space-between; gap:8px; cursor:pointer;}
+  .node-id{
+    font-family:'IBM Plex Mono', monospace; font-size:11px; font-weight:600;
+    color:var(--white); background:var(--ink); padding:2px 6px; border-radius:3px;
+    letter-spacing:0.03em; white-space:nowrap;
+  }
+  .node.selected .node-id{background:var(--rust);}
+  .node-name{
+    font-family:'Space Grotesk', sans-serif; font-weight:600; font-size:14.5px;
+    flex:1; margin-left:8px; word-break:break-word;
+  }
+  .lvl-badge{
+    font-family:'IBM Plex Mono', monospace; font-size:10px; color:var(--ink-soft);
+  }
+
+  .node-props{
+    margin:10px 0 2px; font-family:'IBM Plex Mono', monospace; font-size:11.5px;
+    border-top:1px dashed var(--paper-line); padding-top:8px;
+  }
+  .prop-row{display:flex; justify-content:space-between; gap:8px; padding:2px 0; color:var(--ink-soft);}
+  .prop-row b{color:var(--ink); font-weight:600;}
+  .prop-empty{color:var(--paper-line); font-style:italic;}
+
+  .node-actions{display:flex; gap:6px; margin-top:10px; flex-wrap:wrap;}
+  .node-actions button{font-size:10.5px; padding:4px 7px;}
+
+  /* ---- input / output tables ---- */
+  .io-section{margin-top:8px; padding-top:8px; border-top:1px dashed var(--paper-line);}
+  .io-block{margin-bottom:4px;}
+  .io-header{
+    display:flex; align-items:center; gap:6px; cursor:pointer; user-select:none;
+    padding:2px 0;
+  }
+  .io-header:hover .io-title{color:var(--ink);}
+  .io-caret{
+    font-size:9px; color:var(--ink-soft); width:9px; display:inline-block; text-align:center;
+    transition:transform .12s ease;
+  }
+  .io-title{
+    font-family:'IBM Plex Mono', monospace; font-size:9.5px; text-transform:uppercase;
+    letter-spacing:.07em; color:var(--ink-soft); font-weight:600;
+  }
+  .io-table{width:100%; border-collapse:collapse; font-family:'IBM Plex Mono', monospace; font-size:10.5px; margin-bottom:3px;}
+  .io-table caption{
+    caption-side:top; text-align:left; font-size:9.5px; text-transform:uppercase;
+    letter-spacing:.07em; color:var(--ink-soft); padding-bottom:3px; font-weight:600;
+  }
+  .io-table th{text-align:left; font-weight:600; color:var(--ink-soft); border-bottom:1px solid var(--paper-line); padding:2px 4px; font-size:9.5px;}
+  .io-table td{padding:3px 4px; vertical-align:middle; border-bottom:1px solid var(--paper-line);}
+  .io-table input[type=text]{width:100%; font-size:10.5px; padding:2px 4px; border:1px solid var(--paper-line); border-radius:2px; background:var(--white);}
+  .io-id-cell{display:flex; align-items:center; gap:5px; white-space:nowrap;}
+  .port-id{color:var(--ink-soft); font-size:9px;}
+  .io-empty{color:var(--paper-line); font-style:italic; text-align:center; padding:4px !important;}
+  .add-io{margin-bottom:8px;}
+
+  .port-dot{
+    width:10px; height:10px; border-radius:50%; flex:0 0 auto; cursor:pointer;
+    border:1.5px solid var(--ink); transition:transform .12s ease, box-shadow .12s ease;
+  }
+  .port-dot.input{background:var(--teal);}
+  .port-dot.output{background:var(--amber);}
+  .port-dot:hover{transform:scale(1.35);}
+  .port-dot.pending{background:var(--rust); box-shadow:0 0 0 3px rgba(198,71,47,.28); transform:scale(1.25);}
+
+  .provider-cell{display:flex; align-items:center; gap:4px;}
+  .provider-cell input[type=text]{font-size:10px;}
+  .provider-linked{background:rgba(47,123,110,0.16) !important;}
+  .provider-linked .port-id, .provider-linked .node-id{color:var(--teal);}
+  .linked-badge{font-size:10px; flex:0 0 auto;}
+
+  .children{
+    margin-top:12px; padding-top:12px; border-top:2px solid var(--ink);
+    display:flex; gap:18px;
+  }
+  .children.axis-v{flex-direction:column; align-items:flex-start;}
+  .children.axis-h{flex-direction:row; align-items:flex-end; flex-wrap:wrap;}
+  .children-empty{
+    font-family:'IBM Plex Mono', monospace; font-size:11px; color:var(--paper-line);
+    padding:4px 0;
+  }
+
+  .root-shell{display:inline-block; min-width:100%; position:relative;}
+  .conn-svg{position:absolute; top:0; left:0; pointer-events:none; overflow:visible;}
+  .conn-line{fill:none; stroke:var(--rust); stroke-width:1.8; pointer-events:none;}
+  .conn-hit{fill:none; stroke:transparent; stroke-width:12; pointer-events:stroke; cursor:pointer;}
+  .conn-hit:hover ~ .conn-line, .conn-line:hover{stroke-width:3;}
+  .conn-endpoint{fill:var(--ink);}
+  .auto-link-line{fill:none; stroke:var(--teal); stroke-width:1.6; stroke-dasharray:4 3; pointer-events:none;}
+  .conn-endpoint.auto{fill:var(--teal);}
+
+  /* ---------- inspector ---------- */
+  .inspector h2{
+    font-family:'Space Grotesk', sans-serif; font-size:15px; margin:0 0 4px;
+  }
+  .trace{
+    font-family:'IBM Plex Mono', monospace; font-size:11px; color:var(--ink-soft);
+    margin-bottom:16px; line-height:1.7; word-break:break-word;
+  }
+  .trace b{color:var(--rust);}
+  .field-label{
+    font-family:'IBM Plex Mono', monospace; font-size:10.5px; color:var(--ink-soft);
+    text-transform:uppercase; letter-spacing:0.06em; margin:16px 0 6px;
+  }
+  input[type=text]{
+    width:100%; font-family:'Inter',sans-serif; font-size:13px;
+    border:1.5px solid var(--ink); border-radius:3px; padding:6px 8px;
+    background:var(--white); color:var(--ink);
+  }
+  .prop-edit-row{display:flex; gap:6px; margin-bottom:6px; align-items:center;}
+  .prop-edit-row input{flex:1; font-size:12px; padding:5px 7px;}
+  .prop-edit-row button{padding:5px 8px; font-size:10px;}
+  .add-prop-row{display:flex; gap:6px; margin-top:8px;}
+  .empty-hint{
+    font-size:12.5px; color:var(--ink-soft); line-height:1.6;
+  }
+
+  .conn-list{max-height:180px; overflow-y:auto; margin-bottom:6px; border-top:1px dashed var(--paper-line); padding-top:6px;}
+  .conn-item{
+    display:flex; justify-content:space-between; align-items:center; gap:6px;
+    font-family:'IBM Plex Mono', monospace; font-size:10px; color:var(--ink-soft);
+    padding:5px 0; border-bottom:1px dashed var(--paper-line);
+  }
+  .conn-item span{word-break:break-word;}
+
+  .toast{
+    position:fixed; left:50%; bottom:28px; transform:translateX(-50%) translateY(20px);
+    font-family:'IBM Plex Mono', monospace; font-size:12.5px;
+    background:var(--ink); color:var(--white);
+    padding:9px 16px; border-radius:4px;
+    opacity:0; pointer-events:none;
+    transition:opacity .18s ease, transform .18s ease;
+    z-index:50; max-width:70vw; text-align:center;
+  }
+  .toast.error{background:var(--rust);}
+  .toast.show{opacity:1; transform:translateX(-50%) translateY(0);}
+
+  .file-status{
+    font-family:'IBM Plex Mono', monospace; font-size:10.5px; color:var(--ink-soft);
+    text-align:right; max-width:460px;
+  }
+  .file-status b{color:var(--teal);}
+</style>
+</head>
+<body>
+<div class="bg-fade"></div>
+
+<header>
+  <div class="brand">
+    <div>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <h1>Locus</h1>
+        <span class="locus-tag">nested rectangle diagrammer</span>
+      </div>
+      <p>Every rectangle carries a name, properties, an Input table, an Output table, and children of its own — each with a genomic ID (<b>R.1.2</b>) and per-row ports (<b>R.1.2-input-1</b>). Click an output dot then an input dot to connect them (solid curved line). Or type an output's ID straight into a row's <b>Input Provider</b> cell — a matching ID merges the two automatically, shown with a highlight and an orthogonal dotted line. Connect a folder once — every save writes a new version named <b>&lt;root id&gt;-&lt;root name&gt;-v&lt;n&gt;.json</b> into it, and this page loads the latest version by default.</p>
+    </div>
+  </div>
+  <div style="display:flex; flex-direction:column; align-items:flex-end; gap:10px;">
+    <div class="legend">
+      <span><i class="lv"></i>odd level → children stack vertically</span>
+      <span><i class="lh"></i>even level → children run horizontally</span>
+      <span><i class="lc"></i>click two dots to connect</span>
+      <span><i class="la"></i>matching Input Provider → dotted merge</span>
+    </div>
+    <div class="toolbar">
+      <button class="primary" onclick="connectFolder()">📁 connect folder</button>
+      <select id="versionSelect" onchange="loadSelectedVersion(this.value)" disabled><option value="">no folder connected</option></select>
+      <button class="ghost mini" onclick="populateVersionSelect()" title="refresh version list">↻</button>
+      <button class="primary" onclick="saveJson()">↓ save version</button>
+      <button onclick="saveImage()">⧉ save image</button>
+    </div>
+    <div id="fileStatus" class="file-status">no folder connected — click "connect folder" and choose the folder this HTML file lives in</div>
+  </div>
+</header>
+
+<div class="app">
+  <div class="canvas-wrap" id="canvasWrap">
+    <div class="root-shell" id="canvas"></div>
+  </div>
+  <div class="inspector" id="inspector"></div>
+</div>
+<div id="toast" class="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script>
+/* ==================== state ==================== */
+let root = {
+  name: "Organism",
+  properties: [["kingdom","Animalia"],["status","draft"]],
+  inputs: [{label:"energy"}],
+  outputs: [{label:"growth"}],
+  servants: [],
+  children: []
+};
+let selectedPath = [];   // array of indices from root, [] = root itself
+let connections = [];    // [{from:"R.1-output-1", to:"R.2-input-1"}, ...] manual, dot-drawn
+let pendingPort = null;  // {id, type} while a connection is half-drawn
+let autoLinks = [];         // derived each render from matching Input Provider values
+let matchedOutputIds = new Set();
+let matchedInputIds = new Set();
+let collapsedTables = new Set(); // keys like "R.1-inputs" / "R.1-outputs" that are currently collapsed
+
+let dirHandle = null;    // FileSystemDirectoryHandle for the connected folder
+
+/* ==================== tree helpers ==================== */
+function findNode(path){
+  let n = root;
+  for(const i of path){ n = n.children[i]; }
+  return n;
+}
+function idForPath(path){
+  return "R" + path.map(i => "." + (i+1)).join("");
+}
+function levelForPath(path){ return path.length + 1; }
+function pathsEqual(a,b){ return a.length===b.length && a.every((v,i)=>v===b[i]); }
+function isAncestorOrSelf(candidate, target){
+  if(candidate.length > target.length) return false;
+  return candidate.every((v,i)=>v===target[i]);
+}
+function normalizeNode(n){
+  if(typeof n.name !== 'string') n.name = "Untitled";
+  if(!Array.isArray(n.properties)) n.properties = [];
+  if(!Array.isArray(n.inputs)) n.inputs = [];
+  if(!Array.isArray(n.outputs)) n.outputs = [];
+  if(!Array.isArray(n.servants)) n.servants = [];
+  if(!Array.isArray(n.children)) n.children = [];
+  n.inputs.forEach(inp => {
+    if(typeof inp.label !== 'string') inp.label = '';
+    if(typeof inp.provider !== 'string') inp.provider = '';
+  });
+  n.outputs.forEach(out => {
+    if(typeof out.label !== 'string') out.label = '';
+  });
+  n.servants.forEach(sv => {
+    if(typeof sv.label !== 'string') sv.label = '';
+  });
+  n.children.forEach(normalizeNode);
+  return n;
+}
+function collectAllOutputPortIds(){
+  const set = new Set();
+  (function walk(node, path){
+    const id = idForPath(path);
+    node.outputs.forEach((_,i) => set.add(id + "-output-" + (i+1)));
+    node.children.forEach((c,i) => walk(c, path.concat([i])));
+  })(root, []);
+  return set;
+}
+function computeAutoLinks(){
+  const outputIds = collectAllOutputPortIds();
+  const links = [];
+  (function walk(node, path){
+    const id = idForPath(path);
+    node.inputs.forEach((inp, i) => {
+      const provider = (inp.provider || '').trim();
+      if(provider && outputIds.has(provider)){
+        links.push({from: provider, to: id + "-input-" + (i+1)});
+      }
+    });
+    node.children.forEach((c,i) => walk(c, path.concat([i])));
+  })(root, []);
+  return links;
+}
+function collectAllPortIds(){
+  const set = new Set();
+  (function walk(node, path){
+    const id = idForPath(path);
+    node.inputs.forEach((_,i) => set.add(id + "-input-" + (i+1)));
+    node.outputs.forEach((_,i) => set.add(id + "-output-" + (i+1)));
+    node.children.forEach((c,i) => walk(c, path.concat([i])));
+  })(root, []);
+  return set;
+}
+function pruneConnections(){
+  const valid = collectAllPortIds();
+  connections = connections.filter(c => valid.has(c.from) && valid.has(c.to));
+}
+
+/* ==================== node mutations ==================== */
+function selectNode(path){ selectedPath = path; render(); }
+
+function addChild(path){
+  const n = findNode(path);
+  n.children.push({name:"New node", properties:[], inputs:[], outputs:[], servants:[], children:[]});
+  normalizeNode(n.children[n.children.length-1]);
+  selectedPath = path.concat([n.children.length-1]);
+  render();
+}
+function deleteNode(path){
+  if(path.length === 0){
+    if(!confirm("Reset the entire diagram back to a single root rectangle? Connections will be cleared too.")) return;
+    root = {name:"Organism", properties:[], inputs:[], outputs:[], servants:[], children:[]};
+    connections = [];
+    selectedPath = [];
+    pendingPort = null;
+    render();
+    return;
+  }
+  const parent = findNode(path.slice(0,-1));
+  parent.children.splice(path[path.length-1],1);
+  selectedPath = path.slice(0,-1);
+  render();
+}
+function renameNode(path, name){ findNode(path).name = name; render(); }
+
+function addProperty(path){ findNode(path).properties.push(["key","value"]); render(); }
+function updateProperty(path, idx, which, value){ findNode(path).properties[idx][which] = value; }
+function deleteProperty(path, idx){ findNode(path).properties.splice(idx,1); render(); }
+
+function addInput(path){ findNode(path).inputs.push({label:"input", provider:""}); render(); }
+function addOutput(path){ findNode(path).outputs.push({label:"output"}); render(); }
+function addServant(path){ findNode(path).servants.push({label:"servant"}); render(); }
+function updateIOLabel(path, kind, idx, value){ findNode(path)[kind][idx].label = value; }
+function updateInputProvider(path, idx, value){ findNode(path).inputs[idx].provider = value; render(); }
+function deleteIO(path, kind, idx){ findNode(path)[kind].splice(idx,1); render(); }
+function toggleIoTable(key){
+  if(collapsedTables.has(key)) collapsedTables.delete(key);
+  else collapsedTables.add(key);
+  render();
+}
+
+/* ==================== connections ==================== */
+function portClick(portId, type){
+  if(!pendingPort){
+    pendingPort = {id: portId, type};
+    render();
+    return;
+  }
+  if(pendingPort.id === portId){
+    pendingPort = null; render(); return;
+  }
+  if(pendingPort.type === type){
+    pendingPort = {id: portId, type};
+    render();
+    return;
+  }
+  const outId = type === 'output' ? portId : pendingPort.id;
+  const inId  = type === 'input'  ? portId : pendingPort.id;
+  if(!connections.some(c => c.from===outId && c.to===inId)){
+    connections.push({from: outId, to: inId});
+    toast('Connected ' + outId + ' → ' + inId);
+  }
+  pendingPort = null;
+  render();
+}
+function deleteConnection(from, to){
+  connections = connections.filter(c => !(c.from===from && c.to===to));
+  render();
+  toast('Connection removed');
+}
+
+/* ==================== rendering: diagram ==================== */
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
+}
+
+function servantsTableHtml(node, path){
+  const nodeId = idForPath(path);
+  const key = nodeId + '-servants';
+  const isCollapsed = collapsedTables.has(key);
+
+  const rows = node.servants.map((item, i) => {
+    const servantId = nodeId + '-servant-' + (i+1);
+    return `<tr>
+      <td><input type="text" value="${escapeHtml(item.label)}"
+            onclick="event.stopPropagation()"
+            onchange="updateIOLabel([${path}], 'servants', ${i}, this.value)"></td>
+      <td>
+        <div class="io-id-cell">
+          <span class="port-id">${servantId}</span>
+          <button class="mini danger" onclick="event.stopPropagation(); deleteIO([${path}], 'servants', ${i})">✕</button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+
+  const body = isCollapsed ? '' : `
+  <table class="io-table">
+    <thead><tr><th>Servant</th><th>Servant Rectangle ID</th></tr></thead>
+    <tbody>${rows || `<tr><td colspan="2" class="io-empty">no servants</td></tr>`}</tbody>
+  </table>
+  <button class="mini add-io" onclick="event.stopPropagation(); addServant([${path}])">+ servant</button>`;
+
+  return `
+  <div class="io-block">
+    <div class="io-header" onclick="event.stopPropagation(); toggleIoTable('${key}')">
+      <span class="io-caret">${isCollapsed ? '▸' : '▾'}</span>
+      <span class="io-title">Servants (${node.servants.length})</span>
+    </div>
+    ${body}
+  </div>`;
+}
+
+function ioTableHtml(node, path, kind){
+  const isInput = kind === 'inputs';
+  const nodeId = idForPath(path);
+  const label = isInput ? 'Input' : 'Output';
+  const idLabel = isInput ? 'Input Rectangle ID' : 'Output Rectangle ID';
+  const colCount = isInput ? 3 : 2;
+  const key = nodeId + '-' + kind;
+  const isCollapsed = collapsedTables.has(key);
+
+  const rows = node[kind].map((item, i) => {
+    const portId = nodeId + '-' + (isInput ? 'input' : 'output') + '-' + (i+1);
+    const isPending = pendingPort && pendingPort.id === portId;
+    const isLinked = isInput ? matchedInputIds.has(portId) : matchedOutputIds.has(portId);
+
+    const providerCell = isInput ? `
+      <td class="${isLinked ? 'provider-linked' : ''}">
+        <div class="provider-cell">
+          <input type="text" value="${escapeHtml(item.provider || '')}" placeholder="output id…"
+                onclick="event.stopPropagation()"
+                onchange="updateInputProvider([${path}], ${i}, this.value)">
+          ${isLinked ? `<span class="linked-badge" title="merged with ${escapeHtml(item.provider)}">🔗</span>` : ''}
+        </div>
+      </td>` : '';
+
+    return `<tr>
+      <td><input type="text" value="${escapeHtml(item.label)}"
+            onclick="event.stopPropagation()"
+            onchange="updateIOLabel([${path}], '${kind}', ${i}, this.value)"></td>
+      <td class="${isLinked ? 'provider-linked' : ''}">
+        <div class="io-id-cell">
+          <span class="port-dot ${isInput?'input':'output'} ${isPending?'pending':''}"
+                data-port-id="${portId}"
+                onclick="event.stopPropagation(); portClick('${portId}', '${isInput?'input':'output'}')"></span>
+          <span class="port-id">${portId}</span>
+          <button class="mini danger" onclick="event.stopPropagation(); deleteIO([${path}], '${kind}', ${i})">✕</button>
+        </div>
+      </td>${providerCell}
+    </tr>`;
+  }).join('');
+
+  const body = isCollapsed ? '' : `
+  <table class="io-table">
+    <thead><tr><th>${label}</th><th>${idLabel}</th>${isInput ? '<th>Input Provider</th>' : ''}</tr></thead>
+    <tbody>${rows || `<tr><td colspan="${colCount}" class="io-empty">no ${label.toLowerCase()}s</td></tr>`}</tbody>
+  </table>
+  <button class="mini add-io" onclick="event.stopPropagation(); ${isInput?'addInput':'addOutput'}([${path}])">+ ${label.toLowerCase()}</button>`;
+
+  return `
+  <div class="io-block">
+    <div class="io-header" onclick="event.stopPropagation(); toggleIoTable('${key}')">
+      <span class="io-caret">${isCollapsed ? '▸' : '▾'}</span>
+      <span class="io-title">${label} (${node[kind].length})</span>
+    </div>
+    ${body}
+  </div>`;
+}
+
+function renderNodeClean(node, path){
+  const level = levelForPath(path);
+  const childrenLevel = level + 1;
+  const axisVertical = (childrenLevel % 2) === 1;
+  const nodeAxis = (level % 2) === 1 ? "v" : "h";
+  const id = idForPath(path);
+  const isSelected = pathsEqual(path, selectedPath);
+  const inTrace = isAncestorOrSelf(path, selectedPath);
+
+  const propsHtml = node.properties.length
+    ? node.properties.map(([k,v]) => `<div class="prop-row"><b>${escapeHtml(k)}</b><span>${escapeHtml(v)}</span></div>`).join("")
+    : `<div class="prop-empty">no properties</div>`;
+
+  const childWrapClass = axisVertical ? "axis-v" : "axis-h";
+  const childrenInner = node.children.length
+    ? node.children.map((c,i) => renderNodeClean(c, path.concat([i]))).join("")
+    : `<div class="children-empty">no children yet</div>`;
+
+  const classes = ["node", isSelected ? "selected" : "", inTrace ? "in-trace" : ""].filter(Boolean).join(" ");
+
+  return `
+  <div class="${classes}" data-axis="${nodeAxis}" data-path="${path.join(',')}"
+       onclick="event.stopPropagation(); window.__select('${path.join(',')}')">
+    <div class="node-head">
+      <span class="node-id">${id}</span>
+      <span class="node-name">${escapeHtml(node.name)}</span>
+      <span class="lvl-badge">L${level}</span>
+    </div>
+    <div class="node-props">${propsHtml}</div>
+    <div class="io-section">
+      ${ioTableHtml(node, path, 'inputs')}
+      ${ioTableHtml(node, path, 'outputs')}
+      ${servantsTableHtml(node, path)}
+    </div>
+    <div class="children ${childWrapClass}">${childrenInner}</div>
+  </div>`;
+}
+
+/* ==================== rendering: connection lines ==================== */
+function elbowPath(x1,y1,x2,y2){
+  const midX = (x1 + x2) / 2;
+  return `M ${x1} ${y1} L ${midX} ${y1} L ${midX} ${y2} L ${x2} ${y2}`;
+}
+function drawConnections(){
+  const svg = document.getElementById('connSvg');
+  const canvas = document.getElementById('canvas');
+  if(!svg || !canvas) return;
+  const canvasRect = canvas.getBoundingClientRect();
+  const w = canvas.scrollWidth, h = canvas.scrollHeight;
+  svg.setAttribute('width', w);
+  svg.setAttribute('height', h);
+  svg.style.width = w + 'px';
+  svg.style.height = h + 'px';
+
+  function portCenter(portId){
+    const el = document.querySelector(`[data-port-id="${portId}"]`);
+    if(!el) return null;
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width/2 - canvasRect.left, y: r.top + r.height/2 - canvasRect.top };
+  }
+
+  let html = '';
+
+  connections.forEach(c => {
+    const p1 = portCenter(c.from), p2 = portCenter(c.to);
+    if(!p1 || !p2) return;
+    const dx = Math.max(50, Math.abs(p2.x-p1.x)/2);
+    const d = `M ${p1.x} ${p1.y} C ${p1.x+dx} ${p1.y}, ${p2.x-dx} ${p2.y}, ${p2.x} ${p2.y}`;
+    html += `<path class="conn-hit" d="${d}" onclick="deleteConnection('${c.from}','${c.to}')"><title>click to remove</title></path>`;
+    html += `<path class="conn-line" d="${d}"></path>`;
+    html += `<circle class="conn-endpoint" cx="${p1.x}" cy="${p1.y}" r="3"></circle>`;
+    html += `<circle class="conn-endpoint" cx="${p2.x}" cy="${p2.y}" r="3"></circle>`;
+  });
+
+  autoLinks.forEach(link => {
+    const p1 = portCenter(link.from), p2 = portCenter(link.to);
+    if(!p1 || !p2) return;
+    const d = elbowPath(p1.x, p1.y, p2.x, p2.y);
+    html += `<path class="auto-link-line" d="${d}"><title>${link.from} = ${link.to} (via Input Provider)</title></path>`;
+    html += `<circle class="conn-endpoint auto" cx="${p1.x}" cy="${p1.y}" r="3"></circle>`;
+    html += `<circle class="conn-endpoint auto" cx="${p2.x}" cy="${p2.y}" r="3"></circle>`;
+  });
+
+  svg.innerHTML = html;
+}
+window.addEventListener('resize', () => requestAnimationFrame(drawConnections));
+
+/* ==================== rendering: inspector ==================== */
+function renderInspector(){
+  const node = findNode(selectedPath);
+  const id = idForPath(selectedPath);
+  const level = levelForPath(selectedPath);
+
+  const traceParts = [];
+  for(let i=0;i<=selectedPath.length;i++){
+    traceParts.push(idForPath(selectedPath.slice(0,i)));
+  }
+  const traceHtml = traceParts.map((p,i) =>
+    i === traceParts.length-1 ? `<b>${p}</b>` : `${p} →`
+  ).join(" ");
+
+  const propsEdit = node.properties.map(([k,v], idx) => `
+    <div class="prop-edit-row">
+      <input type="text" value="${escapeHtml(k)}" onchange="updateProperty([${selectedPath}], ${idx}, '0', this.value); render()">
+      <input type="text" value="${escapeHtml(v)}" onchange="updateProperty([${selectedPath}], ${idx}, '1', this.value); render()">
+      <button class="danger" onclick="deleteProperty([${selectedPath}], ${idx})">✕</button>
+    </div>`).join("");
+
+  const connItems = connections.map(c => `
+    <div class="conn-item">
+      <span>${escapeHtml(c.from)} → ${escapeHtml(c.to)}</span>
+      <button class="mini danger" onclick="deleteConnection('${c.from}','${c.to}')">✕</button>
+    </div>`).join("");
+
+  const pendingHint = pendingPort
+    ? `<div class="empty-hint">Pending: <b>${pendingPort.id}</b> (${pendingPort.type}). Click a ${pendingPort.type==='output'?'input':'output'} dot to finish the line, or click it again to cancel.</div>`
+    : `<div class="empty-hint">Click an output dot, then an input dot (or the other way round), anywhere on the canvas to draw a connection.</div>`;
+
+  document.getElementById('inspector').innerHTML = `
+    <div class="toolbar">
+      <button class="primary" onclick="addChild([${selectedPath}])">+ add child</button>
+      ${selectedPath.length ? `<button class="danger" onclick="deleteNode([${selectedPath}])">delete node</button>` : `<button class="ghost" onclick="deleteNode([])">reset diagram</button>`}
+    </div>
+    <h2>${escapeHtml(node.name)}</h2>
+    <div class="trace">id ${id} · level ${level} · children ${ (level+1)%2===1 ? "stack vertically" : "run horizontally"}<br>trace: ${traceHtml}</div>
+
+    <div class="field-label">Name</div>
+    <input type="text" value="${escapeHtml(node.name)}" onchange="renameNode([${selectedPath}], this.value)">
+
+    <div class="field-label">Properties</div>
+    ${propsEdit || `<div class="empty-hint">No properties yet.</div>`}
+    <div class="add-prop-row">
+      <button onclick="addProperty([${selectedPath}])">+ add property</button>
+    </div>
+
+    <div class="field-label">Children of ${id}</div>
+    <div class="empty-hint">${node.children.length} direct child${node.children.length===1?'':'ren'}. New children are auto-numbered: ${node.children.map((c,i)=>idForPath(selectedPath.concat([i]))).join(", ") || "—"}</div>
+
+    <div class="field-label">Connections (${connections.length})</div>
+    <div class="conn-list">${connItems || `<div class="empty-hint">No connections yet.</div>`}</div>
+    ${pendingHint}
+
+    <div class="field-label">Merged via Input Provider (${autoLinks.length})</div>
+    <div class="conn-list">${autoLinks.map(l => `<div class="conn-item"><span>${escapeHtml(l.from)} ⇢ ${escapeHtml(l.to)}</span></div>`).join('') || `<div class="empty-hint">None yet — type a matching output ID into a row's Input Provider cell.</div>`}</div>
+  `;
+}
+
+/* ==================== main render ==================== */
+function render(){
+  pruneConnections();
+  autoLinks = computeAutoLinks();
+  matchedOutputIds = new Set(autoLinks.map(l => l.from));
+  matchedInputIds = new Set(autoLinks.map(l => l.to));
+  document.getElementById('canvas').innerHTML = renderNodeClean(root, []) + '<svg id="connSvg" class="conn-svg"></svg>';
+  renderInspector();
+  requestAnimationFrame(drawConnections);
+}
+
+/* ==================== toast ==================== */
+let toastTimer = null;
+function toast(msg, isError){
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'toast show' + (isError ? ' error' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = 'toast'; }, 3000);
+}
+
+/* ==================== tiny IndexedDB helper (persists the folder handle across reloads) ==================== */
+function idbOpen(){
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open('locus-diagrammer-db', 1);
+    req.onupgradeneeded = () => { req.result.createObjectStore('kv'); };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function idbGet(key){
+  try{
+    const db = await idbOpen();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction('kv','readonly');
+      const r = tx.objectStore('kv').get(key);
+      r.onsuccess = () => resolve(r.result || null);
+      r.onerror = () => reject(r.error);
+    });
+  }catch(e){ return null; }
+}
+async function idbSet(key, val){
+  try{
+    const db = await idbOpen();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction('kv','readwrite');
+      tx.objectStore('kv').put(val, key);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error);
+    });
+  }catch(e){ return false; }
+}
+
+/* ==================== folder + versioned save/load ==================== */
+function slugify(s){
+  return String(s).trim().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/(^-|-$)/g,'') || 'diagram';
+}
+function baseName(){
+  return idForPath([]) + '-' + slugify(root.name); // e.g. "R-organism"
+}
+function currentPayload(){
+  return JSON.stringify({root, connections}, null, 2);
+}
+function updateFileStatus(text){
+  document.getElementById('fileStatus').innerHTML = text;
+}
+function folderSupport(){ return !!window.showDirectoryPicker; }
+
+async function listVersions(){
+  if(!dirHandle) return [];
+  const base = baseName();
+  const re = new RegExp('^' + base.replace(/[.*+?^${}()|[\]\\]/g,'\\$&') + '-v(\\d+)\\.json$', 'i');
+  const results = [];
+  for await (const [name, handle] of dirHandle.entries()){
+    if(handle.kind !== 'file') continue;
+    const m = name.match(re);
+    if(m) results.push({name, version: parseInt(m[1],10)});
+  }
+  results.sort((a,b) => a.version - b.version);
+  return results;
+}
+
+async function populateVersionSelect(preferName){
+  const sel = document.getElementById('versionSelect');
+  if(!dirHandle){
+    sel.innerHTML = '<option value="">no folder connected</option>';
+    sel.disabled = true;
+    return;
+  }
+  const versions = await listVersions();
+  sel.disabled = false;
+  if(!versions.length){
+    sel.innerHTML = '<option value="">no versions yet</option>';
+    return;
+  }
+  const ordered = versions.slice().reverse(); // latest first in dropdown
+  sel.innerHTML = ordered.map(v => `<option value="${escapeHtml(v.name)}">${escapeHtml(v.name)}</option>`).join('');
+  sel.value = preferName || ordered[0].name;
+}
+
+async function connectFolder(){
+  try{
+    if(!folderSupport()){
+      toast('This browser can\'t connect to a folder directly (try Chrome or Edge) — falling back to file download', true);
+      return;
+    }
+    if(!dirHandle){
+      dirHandle = await window.showDirectoryPicker({mode:'readwrite'});
+      await idbSet('dirHandle', dirHandle);
+    } else {
+      const perm = await dirHandle.requestPermission({mode:'readwrite'});
+      if(perm !== 'granted'){ toast('Folder permission not granted', true); return; }
+    }
+    updateFileStatus('folder: <b>' + escapeHtml(dirHandle.name) + '</b> — versions save here automatically');
+    await populateVersionSelect();
+    await loadLatestFromFolder(true);
+  }catch(err){
+    if(err.name === 'AbortError') return;
+    toast('Could not connect folder — ' + err.message, true);
+  }
+}
+
+async function saveJson(){
+  const dataStr = currentPayload();
+  if(!folderSupport()){
+    downloadJsonFallback(dataStr, baseName() + '-v1.json');
+    toast('Downloaded ' + baseName() + '-v1.json — this browser can\'t auto-save into a folder, try Chrome or Edge for that');
+    return;
+  }
+  if(!dirHandle){
+    await connectFolder();
+    if(!dirHandle) return;
+  }
+  try{
+    const versions = await listVersions();
+    const nextVersion = versions.length ? versions[versions.length-1].version + 1 : 1;
+    const filename = baseName() + '-v' + nextVersion + '.json';
+    const fh = await dirHandle.getFileHandle(filename, {create:true});
+    const writable = await fh.createWritable();
+    await writable.write(dataStr);
+    await writable.close();
+    updateFileStatus('folder: <b>' + escapeHtml(dirHandle.name) + '</b> · saved <b>' + escapeHtml(filename) + '</b>');
+    await populateVersionSelect(filename);
+    toast('Saved ' + filename);
+  }catch(err){
+    toast('Save failed — ' + err.message, true);
+  }
+}
+
+function downloadJsonFallback(dataStr, filename){
+  const blob = new Blob([dataStr], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function validateNode(n){
+  if(typeof n !== 'object' || n === null) return false;
+  if(typeof n.name !== 'string') return false;
+  if(!Array.isArray(n.properties)) return false;
+  if(!n.properties.every(p => Array.isArray(p) && p.length === 2)) return false;
+  if(!Array.isArray(n.children)) return false;
+  return n.children.every(validateNode);
+}
+
+function applyLoadedJson(text, name){
+  try{
+    const parsed = JSON.parse(text);
+    const data = (parsed && typeof parsed === 'object' && parsed.root) ? parsed : {root: parsed, connections: []};
+    if(!validateNode(data.root)){
+      throw new Error('File does not match the rectangle/properties/children shape this tool expects.');
+    }
+    root = normalizeNode(data.root);
+    connections = Array.isArray(data.connections) ? data.connections : [];
+    selectedPath = [];
+    pendingPort = null;
+    render();
+    toast('Loaded ' + name);
+  }catch(err){
+    toast('Could not load that file — ' + err.message, true);
+  }
+}
+
+async function loadLatestFromFolder(announceIfNone){
+  if(!dirHandle) return;
+  try{
+    const versions = await listVersions();
+    if(!versions.length){
+      if(announceIfNone) toast('Folder connected — no saved versions here yet');
+      return;
+    }
+    const latest = versions[versions.length-1];
+    const fh = await dirHandle.getFileHandle(latest.name);
+    const file = await fh.getFile();
+    const text = await file.text();
+    applyLoadedJson(text, latest.name);
+    await populateVersionSelect(latest.name);
+  }catch(err){
+    toast('Could not load latest version — ' + err.message, true);
+  }
+}
+
+async function loadSelectedVersion(name){
+  if(!name || !dirHandle) return;
+  try{
+    const fh = await dirHandle.getFileHandle(name);
+    const file = await fh.getFile();
+    const text = await file.text();
+    applyLoadedJson(text, name);
+  }catch(err){
+    toast('Could not load ' + name + ' — ' + err.message, true);
+  }
+}
+
+/* ==================== save image ==================== */
+function saveImage(){
+  if(typeof html2canvas === 'undefined'){
+    toast('Image export library failed to load — check your connection', true);
+    return;
+  }
+  toast('Rendering image…');
+  const target = document.getElementById('canvas');
+  html2canvas(target, {backgroundColor:'#EDEEE8', scale:2}).then(canvas => {
+    canvas.toBlob(blob => {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = baseName() + '.png';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast('Saved diagram as ' + baseName() + '.png');
+    });
+  }).catch(err => {
+    toast('Image export failed: ' + err.message, true);
+  });
+}
+
+/* ==================== startup: try to resume a previously connected folder ==================== */
+async function resumeFolderOnStartup(){
+  if(!folderSupport()) return;
+  try{
+    const stored = await idbGet('dirHandle');
+    if(!stored) return;
+    dirHandle = stored;
+    const perm = await dirHandle.queryPermission({mode:'readwrite'});
+    if(perm === 'granted'){
+      updateFileStatus('folder: <b>' + escapeHtml(dirHandle.name) + '</b> — versions save here automatically');
+      await populateVersionSelect();
+      await loadLatestFromFolder(false);
+    } else {
+      updateFileStatus('folder "<b>' + escapeHtml(dirHandle.name) + '</b>" was connected before — click "connect folder" to resume');
+    }
+  }catch(e){ /* handle no longer valid, ignore */ }
+}
+
+/* ==================== wiring ==================== */
+window.__select = function(pathStr){
+  const path = pathStr === "" ? [] : pathStr.split(",").map(Number);
+  selectNode(path);
+};
+window.addChild = addChild;
+window.deleteNode = deleteNode;
+window.renameNode = renameNode;
+window.addProperty = addProperty;
+window.updateProperty = updateProperty;
+window.deleteProperty = deleteProperty;
+window.addInput = addInput;
+window.addOutput = addOutput;
+window.addServant = addServant;
+window.updateIOLabel = updateIOLabel;
+window.updateInputProvider = updateInputProvider;
+window.deleteIO = deleteIO;
+window.portClick = portClick;
+window.deleteConnection = deleteConnection;
+window.connectFolder = connectFolder;
+window.saveJson = saveJson;
+window.loadSelectedVersion = loadSelectedVersion;
+window.populateVersionSelect = populateVersionSelect;
+window.saveImage = saveImage;
+window.render = render;
+
+normalizeNode(root);
+render();
+resumeFolderOnStartup();
+</script>
+</body>
+</html>
