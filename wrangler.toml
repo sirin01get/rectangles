@@ -1,4 +1,4 @@
-name = "locus-diagrammer"
+name = "rectangles"
 compatibility_date = "2026-07-03"
 
 # Tells Wrangler/Pages where the static site lives — no build step needed,
