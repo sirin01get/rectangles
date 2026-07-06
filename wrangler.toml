@@ -1,7 +1,7 @@
 name = "rectangles"
 compatibility_date = "2026-07-03"
 
-# Tells Wrangler/Pages where the static site lives — no build step needed,
-# it's a single self-contained index.html.
+# Tells Wrangler where the static site lives
+[assets]
 directory = "./public"
-#pages_build_output_dir = "public"
+
